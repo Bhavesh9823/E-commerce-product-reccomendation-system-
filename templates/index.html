@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>E-Commerce Recommender</title>
+<style>
+  :root { --bg:#0f1320; --card:#1a2034; --accent:#6c8cff; --muted:#8893b0; --text:#e7ecf7; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+         background:var(--bg); color:var(--text); }
+  header { padding:20px 28px; border-bottom:1px solid #232a42; }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+  .wrap { max-width:1100px; margin:0 auto; padding:24px 28px; }
+  .panel { background:var(--card); border:1px solid #232a42; border-radius:12px;
+           padding:18px; margin-bottom:22px; }
+  .panel h2 { margin:0 0 12px; font-size:15px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  select, input[type=text], input[type=number] {
+    background:#0f1424; color:var(--text); border:1px solid #2c3552; border-radius:8px;
+    padding:9px 11px; font-size:14px; }
+  select { min-width:340px; }
+  input[type=text] { flex:1; min-width:280px; }
+  input[type=number] { width:80px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px;
+           padding:9px 16px; font-size:14px; cursor:pointer; }
+  button.ghost { background:transparent; border:1px solid #2c3552; color:var(--text); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px; }
+  .card { background:#0f1424; border:1px solid #222a42; border-radius:10px; overflow:hidden;
+          display:flex; flex-direction:column; }
+  .thumb { height:120px; display:flex; align-items:center; justify-content:center;
+           font-size:34px; color:#fff; }
+  .card .body { padding:12px; }
+  .card .name { font-size:14px; font-weight:600; margin:0 0 4px; }
+  .card .meta { font-size:12px; color:var(--muted); margin:0 0 6px; }
+  .price { color:#7ee0a8; font-weight:600; }
+  .score { float:right; font-size:11px; color:var(--accent); }
+  .tags span { display:inline-block; background:#1c2540; color:#aab6e0; font-size:10px;
+               padding:2px 6px; border-radius:10px; margin:2px 3px 0 0; }
+  .reason { font-size:11.5px; color:#c7cfe6; margin-top:8px; border-top:1px dashed #2a3350;
+            padding-top:7px; font-style:italic; }
+  .query-card { border-color:var(--accent); }
+  .muted { color:var(--muted); font-size:13px; }
+  pre { background:#0b0f1c; padding:14px; border-radius:8px; overflow:auto; font-size:12px;
+        color:#cdd6f0; }
+  .tabbtns { margin-bottom:14px; }
+  .tabbtns button { margin-right:8px; }
+  .hidden { display:none; }
+  .banner { padding:11px 14px; border-radius:8px; margin-bottom:18px; font-size:13px; }
+  .banner.err  { background:#3a1c24; border:1px solid #7a2c3c; color:#ffb3c0; }
+  .banner.info { background:#15233a; border:1px solid #2c4a78; color:#bcd4ff; }
+  .empty { color:var(--muted); font-size:14px; padding:8px 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>E-Commerce Product Recommendation System</h1>
+  <p>Content-based + hybrid item-to-item recommendations and semantic free-text search.</p>
+</header>
+
+<div class="wrap">
+  <div class="tabbtns">
+    <button onclick="showTab('rec')">Recommendations</button>
+    <button class="ghost" onclick="showTab('sem')">Semantic Search</button>
+    <button class="ghost" onclick="showTab('eval')">Evaluation</button>
+  </div>
+
+  <div id="banner" class="banner hidden"></div>
+
+  <!-- Recommendations -->
+  <section id="tab-rec">
+    <div class="panel">
+      <h2>Pick a product → see similar items</h2>
+      <div class="row" style="margin-bottom:10px">
+        <input type="text" id="productFilter" placeholder="🔎 type to filter products by name / brand / category…" />
+      </div>
+      <div class="row">
+        <select id="productSelect"></select>
+        <select id="modelSelect">
+          <option value="hybrid">Hybrid (B)</option>
+          <option value="content">Content (A)</option>
+        </select>
+        <input type="number" id="recK" value="8" min="1" max="24" />
+        <button onclick="loadRecommendations()">Recommend</button>
+      </div>
+    </div>
+    <div id="queryBox"></div>
+    <div id="recResults" class="grid"></div>
+  </section>
+
+  <!-- Semantic search -->
+  <section id="tab-sem" class="hidden">
+    <div class="panel">
+      <h2>Semantic search (natural language)</h2>
+      <div class="row">
+        <input type="text" id="semQuery" placeholder="e.g. comfortable waterproof hiking gear" />
+        <input type="number" id="semK" value="8" min="1" max="24" />
+        <button onclick="loadSemantic()">Search</button>
+      </div>
+      <p class="muted" id="semBackend"></p>
+    </div>
+    <div id="semResults" class="grid"></div>
+  </section>
+
+  <!-- Evaluation -->
+  <section id="tab-eval" class="hidden">
+    <div class="panel">
+      <h2>Offline evaluation (simulated A/B)</h2>
+      <div class="row">
+        <button onclick="loadEval()">Run evaluation</button>
+        <span class="muted">precision@k / recall@k / NDCG@k with bootstrap significance.</span>
+      </div>
+    </div>
+    <pre id="evalOut">Click "Run evaluation".</pre>
+  </section>
+</div>
+
+<script>
+const EMOJI = { electronics:"🎧", fashion:"👟", home_decor:"🛋️" };
+const HUES  = { electronics:210, fashion:330, home_decor:140 };
+
+function colorFor(cat){ const h = HUES[cat] ?? 260; return `hsl(${h} 45% 32%)`; }
+
+function card(p, opts={}){
+  const tags = (p.tags||[]).map(t=>`<span>${t}</span>`).join("");
+  const score = (p.score!==undefined) ? `<span class="score">sim ${p.score}</span>` : "";
+  const reason = opts.reason ? `<div class="reason">${opts.reason}</div>` : "";
+  return `<div class="card ${opts.query?'query-card':''}">
+    <div class="thumb" style="background:${colorFor(p.category)}">${EMOJI[p.category]||"📦"}</div>
+    <div class="body">
+      <p class="name">${score}${p.name}</p>
+      <p class="meta">${p.brand} · ${p.subcategory.replace(/_/g,' ')}</p>
+      <p class="meta"><span class="price">$${p.price.toFixed(2)}</span> · ${p.color} · ${p.material}</p>
+      <div class="tags">${tags}</div>
+      ${reason}
+    </div></div>`;
+}
+
+// ---- shared helpers: visible feedback so nothing fails silently ----------
+function banner(msg, kind){
+  const b = document.getElementById("banner");
+  if(!msg){ b.classList.add("hidden"); return; }
+  b.className = "banner " + (kind||"info");
+  b.textContent = msg;
+}
+
+async function getJSON(url){
+  // Throws a friendly error instead of letting fetch fail silently.
+  let r;
+  try { r = await fetch(url); }
+  catch(e){
+    throw new Error("Cannot reach the API. Open the app at http://127.0.0.1:5000 "
+      + "(not the .html file) and make sure the server has finished starting.");
+  }
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.error || ("Request failed: HTTP " + r.status));
+  return data;
+}
+
+let ALL_PRODUCTS = [];   // full list cached for client-side filtering
+
+function renderProductOptions(items){
+  const sel = document.getElementById("productSelect");
+  sel.innerHTML = items.map(p=>
+    `<option value="${p.id}">${p.name} — $${p.price.toFixed(2)} (${p.brand})</option>`).join("");
+}
+
+async function loadProducts(){
+  try {
+    banner("Loading catalog…", "info");
+    // Load a generous slice so the filter has plenty to search over.
+    ALL_PRODUCTS = await getJSON("/api/products?n=1500");
+    renderProductOptions(ALL_PRODUCTS);
+    banner("", null);
+  } catch(e){ banner(e.message, "err"); }
+}
+
+function filterProducts(){
+  const q = document.getElementById("productFilter").value.trim().toLowerCase();
+  const matches = !q ? ALL_PRODUCTS : ALL_PRODUCTS.filter(p =>
+    (p.name + " " + p.brand + " " + p.category + " " + p.subcategory).toLowerCase().includes(q));
+  renderProductOptions(matches);
+  if(q && matches.length === 0) banner(`No products match "${q}".`, "info");
+  else banner("", null);
+}
+
+async function loadRecommendations(){
+  const pid = document.getElementById("productSelect").value;
+  if(!pid){ banner("Pick a product first (use the filter box to find one).", "info"); return; }
+  const k = document.getElementById("recK").value;
+  const model = document.getElementById("modelSelect").value;
+  try {
+    banner("Finding similar products…", "info");
+    const data = await getJSON(`/api/recommend?product_id=${pid}&k=${k}&model=${model}`);
+    document.getElementById("queryBox").innerHTML =
+      `<div class="panel"><h2>Viewing</h2><div class="grid">${card(data.query,{query:true})}</div></div>`;
+    const recs = data.recommendations || [];
+    document.getElementById("recResults").innerHTML = recs.length
+      ? recs.map(p=>card(p,{reason:p.reason})).join("")
+      : `<div class="empty">No recommendations returned.</div>`;
+    banner("", null);
+  } catch(e){ banner(e.message, "err"); }
+}
+
+async function loadSemantic(){
+  const q = document.getElementById("semQuery").value;
+  const k = document.getElementById("semK").value;
+  if(!q.trim()){ banner("Type a search query first, e.g. “waterproof hiking gear”.", "info"); return; }
+  try {
+    banner("Searching…", "info");
+    const data = await getJSON(`/api/semantic?q=${encodeURIComponent(q)}&k=${k}`);
+    document.getElementById("semBackend").textContent = "backend: " + data.backend;
+    const res = data.results || [];
+    document.getElementById("semResults").innerHTML = res.length
+      ? res.map(p=>card(p)).join("")
+      : `<div class="empty">No results for “${q}”.</div>`;
+    banner("", null);
+  } catch(e){ banner(e.message, "err"); }
+}
+
+async function loadEval(){
+  document.getElementById("evalOut").textContent = "Running… (this fits both models and bootstraps)";
+  try {
+    const data = await getJSON("/api/evaluate?k=10");
+    document.getElementById("evalOut").textContent = data.report_text;
+  } catch(e){ document.getElementById("evalOut").textContent = "Error: " + e.message; }
+}
+
+function showTab(name){
+  for(const t of ["rec","sem","eval"]) document.getElementById("tab-"+t).classList.add("hidden");
+  document.getElementById("tab-"+name).classList.remove("hidden");
+}
+
+document.getElementById("productFilter").addEventListener("input", filterProducts);
+// Allow pressing Enter in the semantic box to search.
+document.getElementById("semQuery").addEventListener("keydown", e=>{ if(e.key==="Enter") loadSemantic(); });
+loadProducts();
+</script>
+</body>
+</html>

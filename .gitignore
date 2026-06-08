@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Caches
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# Generated artifacts (regenerate with `python -m src.data_gen`)
+artifacts/
+*.faiss
+*.npy
+
+# Hugging Face / sentence-transformers model cache (large)
+.cache/
+
+# Editor / OS / local tooling
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
+
+# Keep generated data out of VCS by default (regenerate deterministically).
+# Comment these two lines out if you prefer to commit the dataset.
+data/products.csv
+data/relevance_labels.csv

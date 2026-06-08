@@ -1,0 +1,20 @@
+# Core data / ML
+numpy>=1.26
+pandas>=2.1
+scipy>=1.11
+scikit-learn>=1.4
+
+# Semantic retrieval (the AI core). If these fail to install, the system
+# automatically falls back to a TF-IDF+SVD embedding (see src/semantic.py),
+# so the rest of the project still runs.
+sentence-transformers>=2.6
+faiss-cpu>=1.7
+
+# Web API
+Flask>=3.0
+
+# Testing
+pytest>=8.0
+
+# Optional: only used if ANTHROPIC_API_KEY is set for LLM explanations.
+# anthropic>=0.39
